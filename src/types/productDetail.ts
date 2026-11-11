@@ -4,6 +4,8 @@ export type { ProductVariant, ProductDeliveryRates };
 export type ProductColor = {
   name: string;
   hex: string;
+  image?: string;
+  labelBn?: string;
   _id?: string;
 };
 
@@ -14,7 +16,7 @@ export type SizeChartRow = {
   shoulder?: number;
   sleeve?: number;
   _id?: string;
-  [key: string]: any;
+  [key: string]: string | number | undefined;
 };
 
 export type SizeChartMeasurementRow = {

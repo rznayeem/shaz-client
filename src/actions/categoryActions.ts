@@ -37,9 +37,9 @@ export interface GroupedCategoriesResponse {
   categories: Record<string, GroupedCategory[]>;
 }
 
-// Fallback demo categories for SHAZ Kashmiri Shawl collection
+// Fallback demo categories for SHAZ Kashmiri Shawl & Kids collection
 const DEMO_FALLBACK: GroupedCategoriesResponse = {
-  tabs: ['Men', 'Women'],
+  tabs: ['Men', 'Women', 'Kids Collection'],
   categories: {
     Men: [
       {
@@ -79,6 +79,20 @@ const DEMO_FALLBACK: GroupedCategoriesResponse = {
         name: 'Artisanal Paisley Stole',
         image: '/images/products/shawl-draped-1.jpg',
         link: '/shop/womens/paisley-shawl',
+      },
+    ],
+    'Kids Collection': [
+      {
+        id: '7',
+        name: 'Kids Winter Fleece 2pc Set',
+        image: '/images/products/kids/hello-kitty-lavender.jpg',
+        link: '/product/kids-hello-kitty-winter-fleece-set',
+      },
+      {
+        id: '8',
+        name: 'Kids Ruffle & Bow Denim Set',
+        image: '/images/products/kids/ruffle-denim-peach.jpg',
+        link: '/product/kids-ruffle-lace-bow-denim-set',
       },
     ],
   },

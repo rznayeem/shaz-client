@@ -6,8 +6,8 @@ import type { ProductDetail } from '@/types/productDetail';
 import { getCategoriesAction } from './categoryActions';
 import { SHAZ_FALLBACK_PRODUCTS } from '@/data/productData';
 
-function filterFallbackProducts(query?: GetProductsQuery): Product[] {
-  let items = [...SHAZ_FALLBACK_PRODUCTS];
+function filterFallbackProducts(query?: GetProductsQuery, sourceList: Product[] = SHAZ_FALLBACK_PRODUCTS): Product[] {
+  let items = [...sourceList];
   if (query?.gender) {
     const g = query.gender.toLowerCase();
     items = items.filter(p => p.gender.toLowerCase() === g);
@@ -30,7 +30,18 @@ function filterFallbackProducts(query?: GetProductsQuery): Product[] {
         (p.tags || []).some(t => t.toLowerCase().includes(q)),
     );
   }
-  return items.length > 0 ? items : SHAZ_FALLBACK_PRODUCTS;
+  return items.length > 0 ? items : (query?.gender || query?.category || query?.searchTerm ? [] : sourceList);
+}
+
+function mergeMissingFallbackKidsProducts(dbProducts: Product[], query?: GetProductsQuery): Product[] {
+  const existingSlugs = new Set(dbProducts.map(p => p.slug));
+  const fallbackKids = SHAZ_FALLBACK_PRODUCTS.filter(
+    p => p.gender === 'kids' && !existingSlugs.has(p.slug),
+  );
+  if (fallbackKids.length === 0) return dbProducts;
+  const matchingKids = filterFallbackProducts(query, fallbackKids);
+  if (matchingKids.length === 0) return dbProducts;
+  return [...dbProducts, ...matchingKids];
 }
 
 const getApiBaseUrl = () => {
@@ -206,7 +217,8 @@ export async function getProductsAction(query?: GetProductsQuery): Promise<{
       return { success: true, data: fallback, meta: { total: fallback.length } };
     }
 
-    const products: Product[] = Array.isArray(result.data) ? result.data : result.data?.result || [];
+    const rawProducts: Product[] = Array.isArray(result.data) ? result.data : result.data?.result || [];
+    const products = mergeMissingFallbackKidsProducts(rawProducts, query);
     if (products.length === 0 && !query?.searchTerm && !query?.noCache) {
       const fallback = filterFallbackProducts(query);
       return { success: true, data: fallback, meta: { total: fallback.length } };
@@ -336,7 +348,22 @@ export async function getProductBySlugAction(slug: string): Promise<{
       return { success: Boolean(fallback), data: fallback || null };
     }
 
-    return { success: true, data: result.data };
+    const dbProduct = result.data as ProductDetail;
+    const fallbackMatch = SHAZ_FALLBACK_PRODUCTS.find(p => p.slug === slug);
+    if (fallbackMatch && Array.isArray(dbProduct.colors)) {
+      dbProduct.colors = dbProduct.colors.map(c => {
+        const fbColor = fallbackMatch.colors.find(
+          fc => fc.name.toLowerCase() === c.name.toLowerCase(),
+        );
+        return {
+          ...c,
+          image: c.image || fbColor?.image,
+          labelBn: c.labelBn || fbColor?.labelBn,
+        };
+      });
+    }
+
+    return { success: true, data: dbProduct };
   } catch (error: any) {
     const fallback =
       SHAZ_FALLBACK_PRODUCTS.find(p => p.slug === slug) || SHAZ_FALLBACK_PRODUCTS[0];

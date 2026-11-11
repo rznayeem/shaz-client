@@ -56,6 +56,15 @@ export const categoryFilters: FilterGroup[] = [
       { value: 'paisley-shawl', label: 'ARTISANAL PAISLEY STOLE' },
     ],
   },
+  {
+    key: 'kids',
+    label: "KID'S COLLECTION",
+    collapsible: true,
+    options: [
+      { value: 'kids-winter-set', label: 'WINTER FLEECE 2PC SET' },
+      { value: 'kids-party-set', label: 'RUFFLE & DENIM 2PC SET' },
+    ],
+  },
 ];
 
 // ─── Price ranges ───────────────────────────────────────────────

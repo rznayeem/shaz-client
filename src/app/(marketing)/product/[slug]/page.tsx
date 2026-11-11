@@ -4,6 +4,7 @@ import ProductImageGallery from '@/components/ui/ProductImageGallery';
 import ProductInfo from '@/components/ui/ProductInfo';
 import ProductDetailTabs from '@/components/ui/ProductDetailTabs';
 import ProductCarouselSection from '@/components/global/ProductCarouselSection';
+import KidsProductLandingPage from '@/components/pages/Product/KidsProductLandingPage';
 import {
   getProductBySlugAction,
   getRelatedProductsAction,
@@ -80,6 +81,23 @@ export default async function ProductDetailPage({
   const recommendedProducts = recommendedRes.data || [];
   const productReviews = reviewsRes.data || [];
   const reviewSummary = summaryRes.data || null;
+
+  // Render dedicated Bangla-Vibe Kids Landing Page for Kids clothing products
+  const isKidsLandingProduct =
+    product.gender?.toLowerCase() === 'kids' ||
+    product.category?.toLowerCase().startsWith('kids') ||
+    product.tags?.includes('kids-landing');
+
+  if (isKidsLandingProduct) {
+    return (
+      <KidsProductLandingPage
+        product={product}
+        relatedProducts={
+          relatedProducts.length > 0 ? relatedProducts : recommendedProducts
+        }
+      />
+    );
+  }
 
   return (
     <>

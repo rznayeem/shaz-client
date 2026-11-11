@@ -54,6 +54,70 @@ export const SIZE_CHART_PRESETS: SizeChartPreset[] = [
     },
   },
   {
+    id: 'kids-bd-2pc',
+    name: 'Kids 2-Piece Set (BD Standard Age / Size 20–30)',
+    description: 'Ages 2–12 Years (BD Tag Sizes 20, 22, 24, 26, 28, 30) with Top Chest, Top Length & Pant Length',
+    chart: {
+      title: 'সোনামণিদের সাইজ গাইড (Kids 2-Piece Co-Ord Set Size Chart)',
+      columns: [
+        '2-3 Yrs (20)',
+        '3-4 Yrs (22)',
+        '5-6 Yrs (24)',
+        '7-8 Yrs (26)',
+        '9-10 Yrs (28)',
+        '11-12 Yrs (30)',
+      ],
+      rows: [
+        {
+          point: 'TOP CHEST / বডি (IN)',
+          values: {
+            '2-3 Yrs (20)': '22',
+            '3-4 Yrs (22)': '24',
+            '5-6 Yrs (24)': '26',
+            '7-8 Yrs (26)': '28',
+            '9-10 Yrs (28)': '30',
+            '11-12 Yrs (30)': '32',
+          },
+        },
+        {
+          point: 'TOP LENGTH / টপ লম্বা (IN)',
+          values: {
+            '2-3 Yrs (20)': '15',
+            '3-4 Yrs (22)': '16.5',
+            '5-6 Yrs (24)': '18',
+            '7-8 Yrs (26)': '19.5',
+            '9-10 Yrs (28)': '21',
+            '11-12 Yrs (30)': '22.5',
+          },
+        },
+        {
+          point: 'PANT LENGTH / প্যান্ট লম্বা (IN)',
+          values: {
+            '2-3 Yrs (20)': '20',
+            '3-4 Yrs (22)': '22.5',
+            '5-6 Yrs (24)': '25',
+            '7-8 Yrs (26)': '28',
+            '9-10 Yrs (28)': '31',
+            '11-12 Yrs (30)': '34',
+          },
+        },
+        {
+          point: 'WAIST ELASTIC / কোমর (IN)',
+          values: {
+            '2-3 Yrs (20)': '17-21',
+            '3-4 Yrs (22)': '18-22',
+            '5-6 Yrs (24)': '19-24',
+            '7-8 Yrs (26)': '20-26',
+            '9-10 Yrs (28)': '21-28',
+            '11-12 Yrs (30)': '22-30',
+          },
+        },
+      ],
+      unit: 'IN',
+      notes: 'সব মাপ ইঞ্চিতে (Inches) দেওয়া হয়েছে। বাচ্চার স্বাস্থ্য ভালো বা লম্বা হলে ১ সাইজ বড় নেওয়ার পরামর্শ দেওয়া হচ্ছে।',
+    },
+  },
+  {
     id: 'tshirt-drop-shoulder',
     name: 'Drop Shoulder / Oversized Tee',
     description: 'S to XXL with 1/2 Chest and Body Length',
@@ -201,7 +265,7 @@ export const SIZE_CHART_PRESETS: SizeChartPreset[] = [
  * into a consistent DynamicSizeChart structure for UI rendering.
  */
 export function normalizeSizeChart(
-  input: any,
+  input: DynamicSizeChart | SizeChartRow[] | Record<string, unknown> | null | undefined,
   fallbackTitle?: string,
 ): DynamicSizeChart | null {
   if (!input) return null;
@@ -210,32 +274,38 @@ export function normalizeSizeChart(
   if (
     typeof input === 'object' &&
     !Array.isArray(input) &&
-    Array.isArray(input.columns) &&
-    input.columns.length > 0 &&
-    Array.isArray(input.rows) &&
-    input.rows.length > 0
+    Array.isArray((input as DynamicSizeChart).columns) &&
+    (input as DynamicSizeChart).columns.length > 0 &&
+    Array.isArray((input as DynamicSizeChart).rows) &&
+    (input as DynamicSizeChart).rows.length > 0
   ) {
+    const chartInput = input as DynamicSizeChart;
     return {
       title:
-        input.title ||
+        chartInput.title ||
         (fallbackTitle ? `Size Guide - ${fallbackTitle}` : 'Size Guide'),
-      columns: input.columns.map((c: any) => String(c).trim()).filter(Boolean),
-      rows: input.rows.map((r: any) => ({
-        point: String(r.point || '').trim(),
-        values: typeof r.values === 'object' && r.values !== null ? r.values : {},
+      columns: chartInput.columns.map((c: unknown) => String(c).trim()).filter(Boolean),
+      rows: chartInput.rows.map((r: Partial<SizeChartMeasurementRow>) => ({
+        point: String(r?.point || '').trim(),
+        values:
+          typeof r?.values === 'object' && r.values !== null
+            ? (r.values as Record<string, string | number>)
+            : {},
       })),
-      unit: input.unit || 'IN',
-      notes: input.notes,
+      unit: chartInput.unit || 'IN',
+      notes: chartInput.notes,
     };
   }
 
   // Case 2: Legacy array format: [{ size: 'M', length: 28, chest: 40, ... }]
   if (Array.isArray(input) && input.length > 0) {
-    const validRows = input.filter((r) => r && typeof r === 'object');
+    const validRows = input.filter(
+      (r): r is SizeChartRow => Boolean(r) && typeof r === 'object',
+    );
     if (validRows.length === 0) return null;
 
     // Check if items have a `size` property
-    const hasSizeField = validRows.some((r) => r.size);
+    const hasSizeField = validRows.some((r) => Boolean(r.size));
     if (!hasSizeField) return null;
 
     const columns: string[] = [];
@@ -265,8 +335,9 @@ export function normalizeSizeChart(
       const values: Record<string, string | number> = {};
       validRows.forEach((r) => {
         const sz = String(r.size || '').trim();
-        if (sz && r[key] !== undefined && r[key] !== null) {
-          values[sz] = r[key];
+        const val = r[key];
+        if (sz && val !== undefined && val !== null) {
+          values[sz] = val;
         }
       });
       return {

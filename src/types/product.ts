@@ -49,6 +49,7 @@ export type Product = {
   video?: string;
   videoThumbnail?: string;
   deliveryRates?: ProductDeliveryRates;
+  tags?: string[];
   createdAt?: string;
   updatedAt?: string;
 };
