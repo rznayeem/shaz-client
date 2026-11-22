@@ -71,6 +71,11 @@ import {
   calculateCartDeliveryCharge,
 } from '@/data/bangladesh-geo';
 import { cn } from '@/lib/utils';
+import {
+  getDetectedOrderSource,
+  resolveOrderProductRef,
+  trackMetaEvent,
+} from '@/lib/metaPixel';
 
 const checkoutSchema = z.object({
   customerName: z.string().min(2, 'Name must be at least 2 characters'),
@@ -269,9 +274,9 @@ export function CheckoutForm() {
     );
   }
 
-  // Format cart items for backend
+  // Format cart items for backend (always resolve valid ObjectId or slug)
   const cartItems = rawCartItems.map(item => ({
-    product: item.productId,
+    product: resolveOrderProductRef(item.productId, item.slug),
     title: item.name,
     quantity: item.quantity,
     unitPrice: item.price,
@@ -279,6 +284,19 @@ export function CheckoutForm() {
     color: item.color || 'Default',
     size: item.size || 'Default',
   }));
+
+  const checkoutTrackedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (checkoutTrackedRef.current || rawCartItems.length === 0) return;
+    checkoutTrackedRef.current = true;
+    trackMetaEvent('InitiateCheckout', {
+      value: subtotal,
+      currency: 'BDT',
+      num_items: rawCartItems.reduce((sum, i) => sum + i.quantity, 0),
+      content_ids: rawCartItems.map(i => i.slug || i.productId),
+      content_type: 'product',
+    });
+  }, [rawCartItems, subtotal]);
 
   async function onSubmit(data: CheckoutFormValues) {
     setIsSubmitting(true);
@@ -344,7 +362,7 @@ export function CheckoutForm() {
         payment: {
           method: data.paymentMethod,
         },
-        source: 'WEB' as const,
+        source: getDetectedOrderSource(),
         customerNotes: data.customerNotes,
       };
 

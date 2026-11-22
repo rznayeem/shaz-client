@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -24,6 +24,7 @@ import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { trackMetaPurchaseOnce } from '@/lib/metaPixel';
 
 interface OrderSuccessContentProps {
   orderId?: string;
@@ -43,10 +44,39 @@ export function OrderSuccessContent({
   const customerDistrict = order?.customer?.district || '';
   const customerUpazila = order?.customer?.upazila || '';
 
-  const items = Array.isArray(order?.items) ? order.items : [];
+  const items = useMemo(
+    () => (Array.isArray(order?.items) ? order.items : []),
+    [order?.items],
+  );
   const financials = order?.financials || null;
   const paymentMethod = order?.payment?.method || 'COD';
+  const orderStatus = order?.status || 'PENDING';
   const orderDate = order?.createdAt ? new Date(order.createdAt) : new Date();
+
+  const estimatedDeliveryWindow = (() => {
+    const dist = (customerDistrict || '').toLowerCase();
+    const upa = (customerUpazila || '').toLowerCase();
+    if (dist.includes('outside') || upa.includes('outside')) return '2-4 Days';
+    if (
+      dist.includes('gazipur') ||
+      dist.includes('narayanganj') ||
+      upa.includes('sub-dhaka')
+    ) {
+      return '2-3 Days';
+    }
+    if (dist.includes('dhaka')) return '1-2 Days';
+    return '2-4 Days';
+  })();
+
+  // Fire deduplicated Meta Pixel Purchase conversion event once per order
+  useEffect(() => {
+    if (!displayOrderId) return;
+    trackMetaPurchaseOnce({
+      orderId: displayOrderId,
+      total: Number(financials?.total) || 0,
+      items,
+    });
+  }, [displayOrderId, financials?.total, items]);
 
   const handleCopy = () => {
     if (!displayOrderId) return;
@@ -115,7 +145,7 @@ export function OrderSuccessContent({
               variant="outline"
               className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5"
             >
-              Processing
+              {orderStatus}
             </Badge>
             <span className="text-xs font-medium text-muted-foreground block">
               {format(orderDate, 'MMM dd, yyyy • hh:mm a')}
@@ -161,9 +191,7 @@ export function OrderSuccessContent({
                 <span>
                   Est. Delivery:{' '}
                   <strong className="text-foreground font-semibold">
-                    {customerDistrict?.toLowerCase().includes('dhaka')
-                      ? '1-2 Days'
-                      : '3-5 Days'}
+                    {estimatedDeliveryWindow}
                   </strong>
                 </span>
               </p>

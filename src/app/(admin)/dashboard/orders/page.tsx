@@ -5,6 +5,8 @@ import { OrdersTable } from '@/components/dashboard/orders/orders-table';
 import { OrderAnalyticsCards } from '@/components/dashboard/orders/order-analytics-cards';
 import { getOrdersAction, getOrderStatsAction } from '@/actions/orderActions';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata = {
   title: 'Orders | Admin Dashboard',
   description: 'Manage and process customer orders',
@@ -12,11 +14,12 @@ export const metadata = {
 
 export default async function OrdersPage() {
   const [ordersRes, statsRes] = await Promise.all([
-    getOrdersAction(),
+    getOrdersAction('limit=500&sort=-createdAt'),
     getOrderStatsAction(),
   ]);
 
   const orders = ordersRes.data || [];
+  const totalOrdersCount = ordersRes.meta?.total ?? orders.length;
   const stats = statsRes.data || null;
 
   return (
@@ -25,7 +28,7 @@ export default async function OrdersPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Orders</h1>
           <p className="text-muted-foreground text-sm">
-            Manage and track your customer orders. {orders.length} total orders recorded.
+            Manage and track your customer orders. {totalOrdersCount} total orders recorded.
           </p>
         </div>
         <Link

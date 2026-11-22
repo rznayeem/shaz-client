@@ -48,9 +48,26 @@ export async function generateMetadata({
     return { title: 'Product Not Found | SHAZ' };
   }
 
+  const description = `Buy ${product.title} at ৳${product.price.toLocaleString()}. ${product.estimatedDelivery}. Cash on Delivery across Bangladesh.`;
+  const ogImages = product.image
+    ? [{ url: product.image, alt: product.title }]
+    : undefined;
+
   return {
     title: `${product.title} | SHAZ`,
-    description: `Buy ${product.title} at TK. ${product.price}. ${product.estimatedDelivery}.`,
+    description,
+    openGraph: {
+      title: `${product.title} | SHAZ`,
+      description,
+      type: 'website',
+      images: ogImages,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${product.title} | SHAZ`,
+      description,
+      images: product.image ? [product.image] : undefined,
+    },
   };
 }
 

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 
 const getApiBaseUrl = () => {
   const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -8,6 +9,30 @@ const getApiBaseUrl = () => {
   return base.endsWith('/api') ? base : `${base}/api`;
 };
 const API_BASE_URL = getApiBaseUrl();
+
+function revalidateOrderWorkflowPaths(orderId?: string) {
+  revalidatePath('/dashboard');
+  revalidatePath('/dashboard/orders');
+  revalidatePath('/dashboard/inventory');
+  revalidatePath('/dashboard/customers');
+  revalidatePath('/dashboard/reports');
+  if (orderId) {
+    revalidatePath(`/dashboard/orders/${orderId}`);
+    revalidatePath(`/dashboard/orders/edit/${orderId}`);
+  }
+}
+
+async function getForwardedClientIpHeader(): Promise<Record<string, string>> {
+  try {
+    const reqHeaders = await headers();
+    const forwardedFor = reqHeaders.get('x-forwarded-for');
+    const realIp = reqHeaders.get('x-real-ip');
+    const ip = forwardedFor?.split(',')[0]?.trim() || realIp?.trim();
+    return ip ? { 'x-client-ip': ip } : {};
+  } catch {
+    return {};
+  }
+}
 
 // We can refine this type based on the backend schema
 export interface CreateOrderPayload {
@@ -28,6 +53,10 @@ export interface CreateOrderPayload {
     size?: string;
     image?: string;
   }>;
+  coupon?: {
+    code: string;
+    discount?: number;
+  };
   financials: {
     subtotal: number;
     deliveryCharge: number;
@@ -50,15 +79,19 @@ import { getAuthHeaders } from '@/lib/api-auth-headers';
 
 export async function createOrderAction(data: CreateOrderPayload) {
   try {
-    const authHeaders = await getAuthHeaders();
-    const headers: Record<string, string> = {
+    const [authHeaders, clientIpHeaders] = await Promise.all([
+      getAuthHeaders(),
+      getForwardedClientIpHeader(),
+    ]);
+    const reqHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
       ...authHeaders,
+      ...clientIpHeaders,
     };
 
     const res = await fetch(`${API_BASE_URL}/orders`, {
       method: 'POST',
-      headers,
+      headers: reqHeaders,
       body: JSON.stringify(data),
     });
 
@@ -68,7 +101,7 @@ export async function createOrderAction(data: CreateOrderPayload) {
       return { success: false, message: result.message || 'Failed to place order' };
     }
 
-    revalidatePath('/dashboard/orders');
+    revalidateOrderWorkflowPaths(result.data?._id);
     return { success: true, message: 'Order placed successfully', data: result.data };
   } catch (error: any) {
     return { success: false, message: error.message || 'Something went wrong' };
@@ -180,8 +213,7 @@ export async function updateOrderStatusAction(id: string, data: any) {
       return { success: false, message: result.message || 'Failed to update order status' };
     }
 
-    revalidatePath('/dashboard/orders');
-    revalidatePath(`/dashboard/orders/${id}`);
+    revalidateOrderWorkflowPaths(id);
     return {
       success: true,
       message: result.message || 'Order status updated successfully',
@@ -212,9 +244,7 @@ export async function updateOrderAction(id: string, data: any) {
       return { success: false, message: result.message || 'Failed to update order' };
     }
 
-    revalidatePath('/dashboard/orders');
-    revalidatePath(`/dashboard/orders/${id}`);
-    revalidatePath(`/dashboard/orders/edit/${id}`);
+    revalidateOrderWorkflowPaths(id);
     return { success: true, message: 'Order updated successfully', data: result.data };
   } catch (error: any) {
     return { success: false, message: error.message || 'Something went wrong' };
@@ -235,7 +265,7 @@ export async function deleteOrderAction(id: string) {
       return { success: false, message: result.message || 'Failed to delete order' };
     }
 
-    revalidatePath('/dashboard/orders');
+    revalidateOrderWorkflowPaths(id);
     return { success: true, message: 'Order deleted successfully' };
   } catch (error: any) {
     return { success: false, message: error.message || 'Something went wrong' };
@@ -353,8 +383,7 @@ export async function dispatchOrderToCourierAction(
       return { success: false, message: result.message || 'Failed to dispatch order to courier' };
     }
 
-    revalidatePath('/dashboard/orders');
-    revalidatePath(`/dashboard/orders/${orderId}`);
+    revalidateOrderWorkflowPaths(orderId);
     return {
       success: true,
       message: result.message || `Parcel successfully booked with ${provider || 'Courier'}`,
@@ -381,8 +410,7 @@ export async function syncOrderCourierStatusAction(orderId: string) {
       return { success: false, message: result.message || 'Failed to sync courier status' };
     }
 
-    revalidatePath('/dashboard/orders');
-    revalidatePath(`/dashboard/orders/${orderId}`);
+    revalidateOrderWorkflowPaths(orderId);
     return {
       success: true,
       message: result.message || 'Courier status updated',
@@ -409,7 +437,7 @@ export async function syncAllActiveCouriersAction() {
       return { success: false, message: result.message || 'Failed to sync active shipments' };
     }
 
-    revalidatePath('/dashboard/orders');
+    revalidateOrderWorkflowPaths();
     return {
       success: true,
       message: result.message || 'All active shipments synchronized successfully',

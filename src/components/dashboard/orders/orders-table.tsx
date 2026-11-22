@@ -139,6 +139,7 @@ const STATUS_FILTERS = [
   'PROCESSING',
   'SHIPPED',
   'DELIVERED',
+  'RETURNED',
   'CANCELLED',
 ] as const;
 

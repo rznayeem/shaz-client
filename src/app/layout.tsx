@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
-import { Libre_Franklin } from "next/font/google";
+import { Hind_Siliguri, Libre_Franklin } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 
 const libreFranklin = Libre_Franklin({
   subsets: ["latin"],
   variable: "--font-sans",
+});
+
+const hindSiliguri = Hind_Siliguri({
+  subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-bangla",
 });
 
 export const metadata: Metadata = {
@@ -42,7 +48,9 @@ export const metadata: Metadata = {
   },
 };
 
+import { Suspense } from "react";
 import { Toaster } from "sonner";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
 
 export default function RootLayout({
   children,
@@ -52,10 +60,19 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={cn("h-full", "antialiased", "font-sans", libreFranklin.variable)}
+      className={cn(
+        "h-full",
+        "antialiased",
+        "font-sans",
+        libreFranklin.variable,
+        hindSiliguri.variable
+      )}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <Suspense fallback={null}>
+          <MetaPixel />
+        </Suspense>
         {children}
         <Toaster richColors position="top-right" closeButton />
       </body>

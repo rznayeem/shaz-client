@@ -8,6 +8,7 @@ import { useCartStore } from '@/store/cartStore';
 import { toast } from 'sonner';
 import SizeGuideModal from './SizeGuideModal';
 import { normalizeSizeChart } from '@/lib/sizeChart';
+import { trackMetaEvent } from '@/lib/metaPixel';
 
 interface Props {
   product: ProductDetail;
@@ -73,6 +74,17 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
     if (!colorVariants || colorVariants.length === 0) return false;
     return colorVariants.every(v => v.stock <= 0);
   };
+
+  // Track Meta Pixel ViewContent on product detail page load
+  useEffect(() => {
+    trackMetaEvent('ViewContent', {
+      content_ids: [product.slug || product._id],
+      content_name: product.title,
+      content_type: 'product',
+      value: product.price,
+      currency: 'BDT',
+    });
+  }, [product._id, product.price, product.slug, product.title]);
 
   // Automatically adjust quantity if switching to a variant with lower stock
   useEffect(() => {
@@ -140,6 +152,13 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
       },
       true,
     );
+    trackMetaEvent('AddToCart', {
+      content_ids: [product.slug || product._id],
+      content_name: product.title,
+      content_type: 'product',
+      value: product.price * quantity,
+      currency: 'BDT',
+    });
     toast.success(`Added ${quantity} × ${product.title} (${activeColorName}/${activeSizeName}) to bag`);
   };
 
@@ -163,6 +182,13 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
       },
       false,
     );
+    trackMetaEvent('AddToCart', {
+      content_ids: [product.slug || product._id],
+      content_name: product.title,
+      content_type: 'product',
+      value: product.price * quantity,
+      currency: 'BDT',
+    });
     router.push('/checkout');
   };
 
