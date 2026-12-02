@@ -21,8 +21,9 @@ import Youtube from '@tiptap/extension-youtube';
 import CharacterCount from '@tiptap/extension-character-count';
 import Typography from '@tiptap/extension-typography';
 
+import { toast } from 'sonner';
 import { EditorToolbar } from './editor-toolbar';
-import { uploadFileToS3 } from '@/utils/uploadFileToS3';
+import { uploadToCloudinary } from '@/utils/uploadToCloudinary';
 import '@/styles/editor.css';
 
 interface RichTextEditorProps {
@@ -43,14 +44,17 @@ export function RichTextEditor({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInternalUpdate = useRef(false);
 
-  // S3 upload helper for drag-and-drop / paste
+  // Cloudinary upload helper for drag-and-drop / paste
   const uploadImage = useCallback(
     async (file: File): Promise<string | null> => {
       try {
-        const url = await uploadFileToS3(file, 'content-images');
+        const url = await uploadToCloudinary(file, 'content-images');
         return url;
-      } catch (error) {
+      } catch (error: unknown) {
         console.error('Image upload error:', error);
+        toast.error(
+          error instanceof Error ? error.message : 'Failed to upload image.',
+        );
         return null;
       }
     },

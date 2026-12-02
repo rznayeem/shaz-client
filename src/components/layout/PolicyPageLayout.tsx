@@ -299,11 +299,11 @@ export function PolicyPageLayout({
               </p>
               <div className="space-y-2.5 text-xs">
                 <a
-                  href="tel:+8801838373314"
+                  href="tel:+8801752375728"
                   className="flex items-center gap-2.5 p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
                 >
                   <Phone className="w-3.5 h-3.5 text-[#D4A373]" />
-                  <span className="font-mono font-medium">01838-373314</span>
+                  <span className="font-mono font-medium">01752-375728</span>
                 </a>
                 <a
                   href="mailto:shazbd@gmail.com"

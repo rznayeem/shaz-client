@@ -74,8 +74,9 @@ import { cn } from '@/lib/utils';
 import {
   getDetectedOrderSource,
   resolveOrderProductRef,
-  trackMetaEvent,
-} from '@/lib/metaPixel';
+  trackBeginCheckout,
+  trackAddShippingInfo,
+} from '@/lib/gtm';
 
 const checkoutSchema = z.object({
   customerName: z.string().min(2, 'Name must be at least 2 characters'),
@@ -289,14 +290,20 @@ export function CheckoutForm() {
   React.useEffect(() => {
     if (checkoutTrackedRef.current || rawCartItems.length === 0) return;
     checkoutTrackedRef.current = true;
-    trackMetaEvent('InitiateCheckout', {
+    trackBeginCheckout({
+      checkoutType: 'cart_checkout',
       value: subtotal,
-      currency: 'BDT',
-      num_items: rawCartItems.reduce((sum, i) => sum + i.quantity, 0),
-      content_ids: rawCartItems.map(i => i.slug || i.productId),
-      content_type: 'product',
+      coupon: appliedCoupon || undefined,
+      items: rawCartItems.map(i => ({
+        item_id: i.slug || i.productId,
+        item_name: i.name,
+        item_brand: 'SHAZ',
+        item_variant: [i.color, i.size].filter(Boolean).join(' / ') || undefined,
+        price: i.price,
+        quantity: i.quantity,
+      })),
     });
-  }, [rawCartItems, subtotal]);
+  }, [appliedCoupon, rawCartItems, subtotal]);
 
   async function onSubmit(data: CheckoutFormValues) {
     setIsSubmitting(true);
@@ -341,14 +348,30 @@ export function CheckoutForm() {
       }
 
       const selectedDistrictObj = getDistrictById(data.district);
+      const resolvedDistrict = selectedDistrictObj
+        ? selectedDistrictObj.name
+        : data.district;
+
+      trackAddShippingInfo({
+        shippingTier: resolvedDistrict,
+        shippingCost: deliveryCharge,
+        value: total,
+        items: rawCartItems.map(i => ({
+          item_id: i.slug || i.productId,
+          item_name: i.name,
+          item_brand: 'SHAZ',
+          item_variant: [i.color, i.size].filter(Boolean).join(' / ') || undefined,
+          price: i.price,
+          quantity: i.quantity,
+        })),
+      });
+
       const payload = {
         customer: {
           name: data.customerName,
           phone: data.phone,
           address: data.address,
-          district: selectedDistrictObj
-            ? selectedDistrictObj.name
-            : data.district,
+          district: resolvedDistrict,
           upazila: data.upazila,
         },
         items: cartItems,

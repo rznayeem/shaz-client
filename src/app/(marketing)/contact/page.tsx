@@ -14,6 +14,8 @@ import {
 import { toast } from 'sonner';
 import Container from '@/components/global/Container';
 import { submitContactFormAction } from '@/actions/contactActions';
+import { trackLeadSubmission, trackContactClick } from '@/lib/gtm';
+import { STORE_CONTACT } from '@/constant/CONTACT';
 
 function ContactContent() {
   const [formData, setFormData] = useState({
@@ -64,6 +66,12 @@ function ContactContent() {
       });
 
       if (result.success) {
+        trackLeadSubmission({
+          formName: 'contact_page_form',
+          name: formData.name.trim(),
+          phone: cleanPhone,
+          subject: formData.subject.trim() || undefined,
+        });
         setIsSubmitted(true);
         toast.success(result.message);
       } else {
@@ -98,7 +106,13 @@ function ContactContent() {
           <div className="lg:col-span-5 space-y-4">
             {/* Phone */}
             <a
-              href="tel:+8801838373314"
+              href={STORE_CONTACT.telHref}
+              onClick={() =>
+                trackContactClick({
+                  method: 'phone',
+                  location: 'contact_page_card',
+                })
+              }
               className="group block p-5 bg-white rounded-2xl border border-neutral-200/80 shadow-xs hover:border-[#54231F]/40 hover:shadow-md transition-all"
             >
               <div className="flex items-start gap-4">
@@ -113,7 +127,7 @@ function ContactContent() {
                     Direct hotline for instant orders & queries
                   </p>
                   <p className="text-sm font-bold text-[#54231F] mt-2 font-mono">
-                    01838-373314
+                    {STORE_CONTACT.phoneLocal}
                   </p>
                 </div>
               </div>

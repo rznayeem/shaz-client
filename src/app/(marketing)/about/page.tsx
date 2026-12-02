@@ -477,7 +477,7 @@ export default function AboutPage() {
                     Hotline
                   </p>
                   <p className="text-sm font-semibold text-white mt-0.5 font-mono">
-                    01838-373314
+                    01752-375728
                   </p>
                   <p className="text-xs text-neutral-400">
                     Daily 10 AM – 10 PM
@@ -510,7 +510,7 @@ export default function AboutPage() {
 
                 <div className="pt-2 flex flex-col sm:flex-row gap-3">
                   <Link
-                    href="https://wa.me/8801838373314"
+                    href="https://wa.me/8801752375728"
                     target="_blank"
                     className="inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-[#25D366] text-black text-xs font-bold hover:bg-[#20ba59] transition-all"
                   >
@@ -632,7 +632,7 @@ export default function AboutPage() {
                     <p className="text-xs text-neutral-300 mt-1">
                       Need shawl styling or gifting advice?{' '}
                       <Link
-                        href="https://wa.me/8801838373314"
+                        href="https://wa.me/8801752375728"
                         target="_blank"
                         className="text-amber-300 hover:underline font-semibold"
                       >

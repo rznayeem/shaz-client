@@ -2,13 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Star, Clock, RotateCcw, Minus, Plus, AlertCircle, CheckCircle2, Ruler, Truck } from 'lucide-react';
+import { Star, Clock, RotateCcw, Minus, Plus, AlertCircle, Ruler, Truck } from 'lucide-react';
 import type { ProductDetail } from '@/types/productDetail';
 import { useCartStore } from '@/store/cartStore';
 import { toast } from 'sonner';
 import SizeGuideModal from './SizeGuideModal';
 import { normalizeSizeChart } from '@/lib/sizeChart';
-import { trackMetaEvent } from '@/lib/metaPixel';
+import { trackViewItem, trackAddToCart } from '@/lib/gtm';
 
 interface Props {
   product: ProductDetail;
@@ -30,20 +30,23 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
   const activeColorName = product.colors?.[selectedColor]?.name || 'Standard';
   const activeSizeName = product.sizes?.[selectedSize] || (product.sizes?.[0] || 'Free Size (40×80)');
 
-  // Authoritative stock lookup for a given size under currently active color
-  const getSizeStock = (sizeName: string) => {
+  // Authoritative stock lookup for a given color & size
+  const getVariantStock = (colorName: string, sizeName: string) => {
     if (!hasVariants) return product.stock ?? 0;
     const match = product.variants?.find(
       v =>
-        v.color.trim().toLowerCase() === activeColorName.trim().toLowerCase() &&
+        v.color.trim().toLowerCase() === colorName.trim().toLowerCase() &&
         v.size.trim().toLowerCase() === sizeName.trim().toLowerCase(),
     );
     return match ? match.stock : 0;
   };
 
+  const getSizeStock = (sizeName: string) => getVariantStock(activeColorName, sizeName);
+
   const currentVariantStock = getSizeStock(activeSizeName);
   const isOutOfStock = currentVariantStock <= 0;
   const isLowStock = currentVariantStock > 0 && currentVariantStock <= (product.lowStockThreshold ?? 5);
+  const effectiveQuantity = currentVariantStock > 0 ? Math.min(quantity, currentVariantStock) : 1;
 
   // Check which other colors have this exact size in stock
   const availableColorsForActiveSize = (product.colors || [])
@@ -75,61 +78,58 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
     return colorVariants.every(v => v.stock <= 0);
   };
 
-  // Track Meta Pixel ViewContent on product detail page load
+  // Track GTM view_item (maps to Meta ViewContent + GA4 view_item)
   useEffect(() => {
-    trackMetaEvent('ViewContent', {
-      content_ids: [product.slug || product._id],
-      content_name: product.title,
-      content_type: 'product',
-      value: product.price,
-      currency: 'BDT',
+    trackViewItem({
+      id: product.slug || product.sku || product._id || product.title,
+      name: product.title,
+      category: product.category || 'apparel',
+      price: product.price,
     });
-  }, [product._id, product.price, product.slug, product.title]);
+  }, [product._id, product.category, product.price, product.sku, product.slug, product.title]);
 
-  // Automatically adjust quantity if switching to a variant with lower stock
-  useEffect(() => {
-    if (currentVariantStock > 0 && quantity > currentVariantStock) {
-      setQuantity(currentVariantStock);
-    } else if (currentVariantStock === 0) {
-      setQuantity(1);
-    }
-  }, [currentVariantStock]);
+  const clampQuantityForStock = (nextStock: number) => {
+    setQuantity(prev => {
+      if (nextStock <= 0) return 1;
+      return Math.min(prev, nextStock);
+    });
+  };
+
+  const handleSizeChange = (newSizeIdx: number) => {
+    setSelectedSize(newSizeIdx);
+    const nextSizeName = product.sizes?.[newSizeIdx] || activeSizeName;
+    clampQuantityForStock(getVariantStock(activeColorName, nextSizeName));
+  };
 
   const handleColorChange = (newColorIdx: number) => {
     setSelectedColor(newColorIdx);
     const newColorName = product.colors?.[newColorIdx]?.name || '';
+    let targetSizeName = activeSizeName;
+
     if (hasVariants && product.sizes?.length) {
-      // Check if current size has stock in newly selected color
-      const currentSizeHasStock = product.variants?.some(
-        v =>
-          v.color.trim().toLowerCase() === newColorName.trim().toLowerCase() &&
-          v.size.trim().toLowerCase() === activeSizeName.trim().toLowerCase() &&
-          v.stock > 0,
-      );
+      const currentSizeHasStock = getVariantStock(newColorName, activeSizeName) > 0;
 
       // If out of stock, auto-switch to first size with available stock for this color
       if (!currentSizeHasStock) {
-        const firstAvailable = product.sizes.findIndex(sz =>
-          product.variants?.some(
-            v =>
-              v.color.trim().toLowerCase() === newColorName.trim().toLowerCase() &&
-              v.size.trim().toLowerCase() === sz.trim().toLowerCase() &&
-              v.stock > 0,
-          ),
+        const firstAvailable = product.sizes.findIndex(
+          sz => getVariantStock(newColorName, sz) > 0,
         );
         if (firstAvailable !== -1) {
           setSelectedSize(firstAvailable);
+          targetSizeName = product.sizes[firstAvailable];
         }
       }
     }
+
+    clampQuantityForStock(getVariantStock(newColorName, targetSizeName));
   };
 
   const handleDecrement = () => {
-    if (quantity > 1) setQuantity(prev => prev - 1);
+    if (effectiveQuantity > 1) setQuantity(effectiveQuantity - 1);
   };
 
   const handleIncrement = () => {
-    if (quantity < currentVariantStock) setQuantity(prev => prev + 1);
+    if (effectiveQuantity < currentVariantStock) setQuantity(effectiveQuantity + 1);
   };
 
   const handleAddToCart = () => {
@@ -146,20 +146,21 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
         slug: product.slug,
         color: activeColorName,
         size: activeSizeName,
-        quantity,
+        quantity: effectiveQuantity,
         maxStock: currentVariantStock,
         deliveryRates: product.deliveryRates,
       },
       true,
     );
-    trackMetaEvent('AddToCart', {
-      content_ids: [product.slug || product._id],
-      content_name: product.title,
-      content_type: 'product',
-      value: product.price * quantity,
-      currency: 'BDT',
+    trackAddToCart({
+      id: product.slug || product.sku || product._id || product.title,
+      name: product.title,
+      category: product.category || 'apparel',
+      variant: `${activeColorName} / ${activeSizeName}`,
+      price: product.price,
+      quantity: effectiveQuantity,
     });
-    toast.success(`Added ${quantity} × ${product.title} (${activeColorName}/${activeSizeName}) to bag`);
+    toast.success(`Added ${effectiveQuantity} × ${product.title} (${activeColorName}/${activeSizeName}) to bag`);
   };
 
   const handleBuyNow = () => {
@@ -176,18 +177,19 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
         slug: product.slug,
         color: activeColorName,
         size: activeSizeName,
-        quantity,
+        quantity: effectiveQuantity,
         maxStock: currentVariantStock,
         deliveryRates: product.deliveryRates,
       },
       false,
     );
-    trackMetaEvent('AddToCart', {
-      content_ids: [product.slug || product._id],
-      content_name: product.title,
-      content_type: 'product',
-      value: product.price * quantity,
-      currency: 'BDT',
+    trackAddToCart({
+      id: product.slug || product.sku || product._id || product.title,
+      name: product.title,
+      category: product.category || 'apparel',
+      variant: `${activeColorName} / ${activeSizeName}`,
+      price: product.price,
+      quantity: effectiveQuantity,
     });
     router.push('/checkout');
   };
@@ -336,7 +338,7 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
               return (
                 <button
                   key={size}
-                  onClick={() => setSelectedSize(index)}
+                  onClick={() => handleSizeChange(index)}
                   className={`relative min-w-9 h-9 sm:min-w-10 sm:h-10 px-2.5 sm:px-3 rounded-full text-xs sm:text-[13px] font-medium flex items-center justify-center transition-all cursor-pointer ${
                     isSelected
                       ? 'bg-foreground text-white shadow-xs'
@@ -398,7 +400,7 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
                     key={sz}
                     type="button"
                     onClick={() => {
-                      if (sIdx !== -1) setSelectedSize(sIdx);
+                      if (sIdx !== -1) handleSizeChange(sIdx);
                     }}
                     className="inline-flex items-center font-semibold text-foreground underline underline-offset-2 hover:text-primary transition-colors cursor-pointer mr-2.5"
                   >
@@ -428,18 +430,18 @@ const ProductInfo: React.FC<Props> = ({ product }) => {
         <div className={`flex items-center justify-between border border-[#D9D9D9] rounded-full w-28 xs:w-34 sm:w-45 shrink-0 ${isOutOfStock ? 'opacity-50 pointer-events-none' : ''}`}>
           <button
             onClick={handleDecrement}
-            disabled={quantity <= 1 || isOutOfStock}
+            disabled={effectiveQuantity <= 1 || isOutOfStock}
             className="w-8 h-10 xs:w-10 xs:h-11 sm:w-12 sm:h-12 flex items-center justify-center text-foreground disabled:text-gray-300 transition-colors cursor-pointer"
             aria-label="Decrease quantity"
           >
             <Minus size={16} />
           </button>
           <span className="w-6 xs:w-8 text-center text-xs xs:text-sm sm:text-[15px] font-medium text-foreground">
-            {quantity}
+            {effectiveQuantity}
           </span>
           <button
             onClick={handleIncrement}
-            disabled={quantity >= currentVariantStock || isOutOfStock}
+            disabled={effectiveQuantity >= currentVariantStock || isOutOfStock}
             className="w-8 h-10 xs:w-10 xs:h-11 sm:w-12 sm:h-12 flex items-center justify-center text-foreground disabled:text-gray-300 transition-colors cursor-pointer"
             aria-label="Increase quantity"
           >

@@ -11,7 +11,6 @@ import {
   Plus,
   Trash2,
   Sparkles,
-  RefreshCw,
   Layers,
   Palette,
   CheckCircle2,
@@ -19,8 +18,10 @@ import {
   AlertTriangle,
   X,
   Truck,
+  ImagePlus,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { uploadToCloudinary } from '@/utils/uploadToCloudinary';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,7 +47,7 @@ import { VideoUpload } from '@/components/dashboard/video-upload';
 import { TagInput } from '@/components/dashboard/tag-input';
 import { SizeChartEditor } from './size-chart-editor';
 import { normalizeSizeChart } from '@/lib/sizeChart';
-import type { DynamicSizeChart } from '@/types/productDetail';
+import type { DynamicSizeChart, ProductDetail } from '@/types/productDetail';
 import { Video } from 'lucide-react';
 
 import {
@@ -119,8 +120,15 @@ const COMMON_HEX_NAMES: Record<string, string> = {
   '#800000': 'Maroon',
 };
 
+type EditableVariant = {
+  color: string;
+  size: string;
+  stock: number;
+  sku?: string;
+};
+
 interface ProductFormProps {
-  product?: any;
+  product?: Partial<ProductDetail>;
   mode: 'create' | 'edit';
 }
 
@@ -147,7 +155,8 @@ export function ProductForm({ product, mode }: ProductFormProps) {
       .then(res => {
         if (res.success && res.data && res.data.length > 0) {
           const dynamicCategories = res.data.map(
-            (c: any) => c.slug || c.name.toLowerCase().replace(/\s+/g, '-'),
+            (c: { slug?: string; name: string }) =>
+              c.slug || c.name.toLowerCase().replace(/\s+/g, '-'),
           );
           const merged = Array.from(
             new Set([...dynamicCategories, ...categories]),
@@ -195,8 +204,11 @@ export function ProductForm({ product, mode }: ProductFormProps) {
       : '130',
   );
 
-  const [colors, setColors] = useState<{ name: string; hex: string }[]>(
-    product?.colors && product.colors.length > 0 ? product.colors : [],
+  const [colors, setColors] = useState<
+    { name: string; hex: string; image?: string; labelBn?: string }[]
+  >(product?.colors && product.colors.length > 0 ? product.colors : []);
+  const [uploadingColorIdx, setUploadingColorIdx] = useState<number | null>(
+    null,
   );
 
   const standardSizeOptions = [
@@ -309,7 +321,7 @@ export function ProductForm({ product, mode }: ProductFormProps) {
 
   const updateColorField = (
     idx: number,
-    field: 'name' | 'hex',
+    field: 'name' | 'hex' | 'image' | 'labelBn',
     value: string,
   ) => {
     setColors(prev => {
@@ -341,6 +353,25 @@ export function ProductForm({ product, mode }: ProductFormProps) {
 
       return next;
     });
+  };
+
+  const handleColorImageUpload = async (idx: number, file: File) => {
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select a valid image file for this color.');
+      return;
+    }
+    setUploadingColorIdx(idx);
+    try {
+      const url = await uploadToCloudinary(file, 'shaz_products');
+      updateColorField(idx, 'image', url);
+      toast.success('Color image uploaded!');
+    } catch (error: unknown) {
+      const msg =
+        error instanceof Error ? error.message : 'Failed to upload color image';
+      toast.error(msg);
+    } finally {
+      setUploadingColorIdx(null);
+    }
   };
 
   // Auto-Generate Variant Matrix (Colors × Sizes)
@@ -461,7 +492,11 @@ export function ProductForm({ product, mode }: ProductFormProps) {
     setVariants(prev => prev.filter((_, i) => i !== index));
   };
 
-  const updateVariant = (index: number, field: string, value: any) => {
+  const updateVariant = <K extends keyof EditableVariant>(
+    index: number,
+    field: K,
+    value: EditableVariant[K],
+  ) => {
     setVariants(prev => {
       const next = [...prev];
       next[index] = { ...next[index], [field]: value };
@@ -479,7 +514,7 @@ export function ProductForm({ product, mode }: ProductFormProps) {
     setIsLoading(true);
 
     try {
-      // Clean colors: Ensure all have valid names and hex codes
+      // Clean colors: Ensure all have valid names and hex codes, preserving optional color image & Bangla label
       const cleanColors = colors
         .map((c, i) => ({
           name: (
@@ -488,6 +523,8 @@ export function ProductForm({ product, mode }: ProductFormProps) {
             `Color ${i + 1}`
           ).trim(),
           hex: c.hex || '#111111',
+          ...(c.image?.trim() ? { image: c.image.trim() } : {}),
+          ...(c.labelBn?.trim() ? { labelBn: c.labelBn.trim() } : {}),
         }))
         .filter(c => c.name !== '');
 
@@ -917,7 +954,7 @@ export function ProductForm({ product, mode }: ProductFormProps) {
                     Product Colors
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Define the available garment shades and swatches
+                    Define available colors and link each color to its photo (upload or pick from your uploaded media) so customers see the exact color photo.
                   </CardDescription>
                 </div>
                 <Button
@@ -981,64 +1018,173 @@ export function ProductForm({ product, mode }: ProductFormProps) {
                 <div className="space-y-2.5">
                   {colors.map((color, index) => {
                     const isNameEmpty = !color.name || color.name.trim() === '';
+                    const availableProductPhotos = Array.from(
+                      new Set([image, ...gallery].filter(Boolean) as string[]),
+                    );
                     return (
                       <div
                         key={index}
-                        className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-2.5 rounded-lg border transition-colors ${
+                        className={`flex flex-col gap-2.5 p-2.5 rounded-lg border transition-colors ${
                           isNameEmpty
                             ? 'border-destructive/50 bg-destructive/5'
                             : 'border-border bg-card'
                         }`}
                       >
-                        <div className="flex-1 relative">
-                          <Input
-                            placeholder="Color Name (e.g. Deep Blue, Light Wash)"
-                            value={color.name}
-                            onChange={e =>
-                              updateColorField(index, 'name', e.target.value)
-                            }
-                            className={`h-9 text-xs font-medium ${isNameEmpty ? 'border-destructive focus-visible:ring-destructive' : ''}`}
-                          />
-                          {isNameEmpty && (
-                            <span className="text-[10px] text-destructive flex items-center gap-1 mt-1">
-                              <AlertCircle className="h-3 w-3" />
-                              Color name is required for order variants
-                            </span>
-                          )}
-                        </div>
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                          {/* Optional Per-Color Photo Upload */}
+                          <div className="relative shrink-0 self-start sm:self-center">
+                            <label
+                              className="relative flex items-center justify-center w-11 h-11 rounded-md border border-dashed border-border hover:border-primary bg-muted/40 overflow-hidden cursor-pointer transition-colors"
+                              title={
+                                color.image
+                                  ? 'Change photo for this color'
+                                  : 'Upload photo for this color'
+                              }
+                            >
+                              {uploadingColorIdx === index ? (
+                                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                              ) : color.image ? (
+                                <Image
+                                  src={color.image}
+                                  alt={color.name || `Color ${index + 1}`}
+                                  fill
+                                  sizes="44px"
+                                  className="object-cover"
+                                />
+                              ) : (
+                                <ImagePlus className="h-4 w-4 text-muted-foreground" />
+                              )}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                disabled={uploadingColorIdx !== null}
+                                onChange={e => {
+                                  const file = e.target.files?.[0];
+                                  if (file) {
+                                    void handleColorImageUpload(index, file);
+                                  }
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                            {color.image && (
+                              <button
+                                type="button"
+                                onClick={() => updateColorField(index, 'image', '')}
+                                className="absolute -top-1.5 -right-1.5 bg-black/80 hover:bg-destructive text-white rounded-full p-0.5 cursor-pointer"
+                                title="Clear color photo"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            )}
+                          </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="flex items-center gap-1.5 border rounded-md p-1 bg-background">
-                            <input
-                              type="color"
-                              value={color.hex}
-                              onChange={e =>
-                                updateColorField(index, 'hex', e.target.value)
-                              }
-                              className="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0"
-                              title="Pick Color"
-                            />
+                          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div className="relative">
+                              <Input
+                                placeholder="Color Name (e.g. Lavender Purple)"
+                                value={color.name}
+                                onChange={e =>
+                                  updateColorField(index, 'name', e.target.value)
+                                }
+                                className={`h-9 text-xs font-medium ${isNameEmpty ? 'border-destructive focus-visible:ring-destructive' : ''}`}
+                              />
+                              {isNameEmpty && (
+                                <span className="text-[10px] text-destructive flex items-center gap-1 mt-1">
+                                  <AlertCircle className="h-3 w-3" />
+                                  Color name is required for order variants
+                                </span>
+                              )}
+                            </div>
                             <Input
-                              placeholder="#HEX"
-                              value={color.hex}
+                              placeholder="Bangla Label (optional, e.g. ল্যাভেন্ডার)"
+                              value={color.labelBn || ''}
                               onChange={e =>
-                                updateColorField(index, 'hex', e.target.value)
+                                updateColorField(index, 'labelBn', e.target.value)
                               }
-                              className="w-20 h-7 uppercase font-mono text-[11px] p-1 border-0"
+                              className="h-9 text-xs"
                             />
                           </div>
 
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => removeColor(index)}
-                            title="Remove Color"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 border rounded-md p-1 bg-background">
+                              <input
+                                type="color"
+                                value={color.hex}
+                                onChange={e =>
+                                  updateColorField(index, 'hex', e.target.value)
+                                }
+                                className="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0"
+                                title="Pick Color"
+                              />
+                              <Input
+                                placeholder="#HEX"
+                                value={color.hex}
+                                onChange={e =>
+                                  updateColorField(index, 'hex', e.target.value)
+                                }
+                                className="w-20 h-7 uppercase font-mono text-[11px] p-1 border-0"
+                              />
+                            </div>
+
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                              onClick={() => removeColor(index)}
+                              title="Remove Color"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </div>
+
+                        {/* Quick 1-click picker from uploaded Main & Gallery photos */}
+                        {availableProductPhotos.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/50">
+                            <span className="text-[11px] text-muted-foreground">
+                              Select photo for {color.name || `Color ${index + 1}`}:
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {availableProductPhotos.map((photoUrl, photoIdx) => {
+                                const isAssigned = color.image === photoUrl;
+                                return (
+                                  <button
+                                    key={photoUrl}
+                                    type="button"
+                                    onClick={() =>
+                                      updateColorField(
+                                        index,
+                                        'image',
+                                        isAssigned ? '' : photoUrl,
+                                      )
+                                    }
+                                    title={
+                                      isAssigned
+                                        ? 'Selected photo (click to clear)'
+                                        : `Assign photo #${photoIdx + 1} to ${color.name || 'this color'}`
+                                    }
+                                    className={`relative w-9 h-9 rounded-md overflow-hidden border-2 transition-all cursor-pointer ${
+                                      isAssigned
+                                        ? 'border-primary ring-2 ring-primary/30 scale-105'
+                                        : 'border-border opacity-75 hover:opacity-100 hover:border-foreground/50'
+                                    }`}
+                                  >
+                                    <Image
+                                      src={photoUrl}
+                                      alt={`Option ${photoIdx + 1}`}
+                                      fill
+                                      sizes="36px"
+                                      className="object-cover"
+                                    />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1532,9 +1678,6 @@ export function ProductForm({ product, mode }: ProductFormProps) {
                       </thead>
                       <tbody className="divide-y divide-border/60">
                         {variants.map((v, idx) => {
-                          const matchingColor = colors.find(
-                            c => c.name.toLowerCase() === v.color.toLowerCase(),
-                          );
                           const isZero = Number(v.stock) === 0;
 
                           return (

@@ -54,14 +54,24 @@ const API_URL = getApiBaseUrl();
 function revalidateProductCache(id?: string, slug?: string) {
   try {
     updateTag('products');
+    if (id) {
+      updateTag(`product-id-${id}`);
+    }
     if (slug) {
       updateTag(`product-${slug}`);
+      updateTag(`product-related-${slug}`);
+      updateTag(`product-recommended-${slug}`);
     }
   } catch {
     try {
       revalidateTag('products', { expire: 0 });
+      if (id) {
+        revalidateTag(`product-id-${id}`, { expire: 0 });
+      }
       if (slug) {
         revalidateTag(`product-${slug}`, { expire: 0 });
+        revalidateTag(`product-related-${slug}`, { expire: 0 });
+        revalidateTag(`product-recommended-${slug}`, { expire: 0 });
       }
     } catch {
       // Ignore if called outside request context
@@ -308,10 +318,7 @@ export async function getProductByIdAction(id: string): Promise<{
 }> {
   try {
     const res = await fetch(`${API_URL}/products/${id}`, {
-      next: {
-        tags: ['products', `product-id-${id}`],
-        revalidate: 86400,
-      },
+      cache: 'no-store',
     });
 
     const result = await res.json();
@@ -351,13 +358,17 @@ export async function getProductBySlugAction(slug: string): Promise<{
     const dbProduct = result.data as ProductDetail;
     const fallbackMatch = SHAZ_FALLBACK_PRODUCTS.find(p => p.slug === slug);
     if (fallbackMatch && Array.isArray(dbProduct.colors)) {
+      // Only hydrate hardcoded fallback color images when the product still uses
+      // its untouched seeded main image; once updated in dashboard, never override
+      // the admin's uploaded image with stale local fallback images.
+      const isUntouchedSeededImage = dbProduct.image === fallbackMatch.image;
       dbProduct.colors = dbProduct.colors.map(c => {
         const fbColor = fallbackMatch.colors.find(
           fc => fc.name.toLowerCase() === c.name.toLowerCase(),
         );
         return {
           ...c,
-          image: c.image || fbColor?.image,
+          image: c.image || (isUntouchedSeededImage ? fbColor?.image : undefined),
           labelBn: c.labelBn || fbColor?.labelBn,
         };
       });

@@ -3,8 +3,11 @@
 import { useState, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import { Upload, X, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import { uploadFileToS3 } from '@/utils/uploadFileToS3';
+import { uploadToCloudinary } from '@/utils/uploadToCloudinary';
+
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024; // 15MB
 
 interface ImageUploadProps {
   value: string | null;
@@ -17,7 +20,7 @@ interface ImageUploadProps {
 export function ImageUpload({
   value,
   onChange,
-  folder = 'shaz_uploads',
+  folder = 'uploads',
   className,
   label = 'Drag & drop an image here, or click to select',
 }: ImageUploadProps) {
@@ -27,14 +30,32 @@ export function ImageUpload({
 
   const handleUpload = useCallback(
     async (file: File) => {
+      if (!file.type.startsWith('image/')) {
+        toast.error('Please select a valid image file (JPG, PNG, WebP, etc.).');
+        return;
+      }
+
+      if (file.size > MAX_IMAGE_BYTES) {
+        toast.error('Image is too large. Please upload images under 15MB.');
+        return;
+      }
+
       setIsUploading(true);
       try {
-        const url = await uploadFileToS3(file, folder);
+        const url = await uploadToCloudinary(file, folder);
         onChange(url);
-      } catch (error) {
-        console.error('Upload error:', error);
+      } catch (error: unknown) {
+        console.error('Cloudinary image upload error:', error);
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Failed to upload image to Cloudinary.';
+        toast.error(message);
       } finally {
         setIsUploading(false);
+        if (inputRef.current) {
+          inputRef.current.value = '';
+        }
       }
     },
     [folder, onChange],
@@ -45,7 +66,7 @@ export function ImageUpload({
       e.preventDefault();
       setIsDragging(false);
       const file = e.dataTransfer.files[0];
-      if (file && file.type.startsWith('image/')) {
+      if (file) {
         handleUpload(file);
       }
     },

@@ -59,7 +59,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { EditorLinkDialog } from "./editor-link-dialog";
-import { uploadFileToS3 } from "@/utils/uploadFileToS3";
+import { toast } from "sonner";
+import { uploadToCloudinary } from "@/utils/uploadToCloudinary";
 
 interface EditorToolbarProps {
   editor: Editor;
@@ -129,10 +130,13 @@ export function EditorToolbar({ editor }: EditorToolbarProps) {
   const uploadImage = useCallback(
     async (file: File): Promise<string | null> => {
       try {
-        const url = await uploadFileToS3(file, "content-images");
+        const url = await uploadToCloudinary(file, "content-images");
         return url;
-      } catch (error) {
+      } catch (error: unknown) {
         console.error("Image upload error:", error);
+        toast.error(
+          error instanceof Error ? error.message : "Failed to upload image."
+        );
         return null;
       }
     },

@@ -1,12 +1,11 @@
 'use client';
 
 import React, { useState, useCallback, useRef } from 'react';
-import { Video, Upload, X, Loader2, Play, Link as LinkIcon, Film } from 'lucide-react';
+import { Video, Upload, X, Loader2, Link as LinkIcon, Film } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { uploadFileToS3 } from '@/utils/uploadFileToS3';
+import { uploadToCloudinary } from '@/utils/uploadToCloudinary';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 
 interface VideoUploadProps {
@@ -21,13 +20,12 @@ interface VideoUploadProps {
 export function VideoUpload({
   value,
   onChange,
-  thumbnailValue,
-  onThumbnailChange,
   folder = 'shaz_products',
   className,
 }: VideoUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [isUrlMode, setIsUrlMode] = useState(false);
   const [directUrlInput, setDirectUrlInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -48,15 +46,26 @@ export function VideoUpload({
       }
 
       setIsUploading(true);
+      setUploadProgress(0);
       try {
-        const url = await uploadFileToS3(file, folder);
+        const url = await uploadToCloudinary(file, folder, {
+          onProgress: pct => setUploadProgress(pct),
+        });
         onChange(url);
         toast.success('Product video uploaded successfully!');
-      } catch (error) {
+      } catch (error: unknown) {
         console.error('Video upload error:', error);
-        toast.error('Failed to upload video to cloud storage.');
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Failed to upload video to Cloudinary.';
+        toast.error(message);
       } finally {
         setIsUploading(false);
+        setUploadProgress(0);
+        if (inputRef.current) {
+          inputRef.current.value = '';
+        }
       }
     },
     [folder, onChange],
@@ -171,9 +180,20 @@ export function VideoUpload({
         />
 
         {isUploading ? (
-          <div className="flex flex-col items-center gap-2 text-muted-foreground py-3">
+          <div className="flex flex-col items-center gap-2 text-muted-foreground py-3 w-full max-w-xs">
             <Loader2 className="h-7 w-7 animate-spin text-primary" />
-            <p className="text-xs font-medium">Uploading product video to S3 cloud storage...</p>
+            <p className="text-xs font-medium">
+              Uploading product video to Cloudinary...{' '}
+              {uploadProgress > 0 ? `${uploadProgress}%` : ''}
+            </p>
+            {uploadProgress > 0 && (
+              <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
+                <div
+                  className="h-full bg-primary transition-all duration-200"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            )}
             <p className="text-[11px] text-muted-foreground/80">Please keep this page open</p>
           </div>
         ) : (

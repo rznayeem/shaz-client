@@ -49,8 +49,11 @@ export const metadata: Metadata = {
 };
 
 import { Suspense } from "react";
+import { GoogleTagManager } from "@next/third-parties/google";
 import { Toaster } from "sonner";
-import { MetaPixel } from "@/components/analytics/MetaPixel";
+import { GTMPageTracker } from "@/components/analytics/GTMPageTracker";
+
+const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID?.trim() || "GTM-533C9J3L";
 
 export default function RootLayout({
   children,
@@ -69,9 +72,10 @@ export default function RootLayout({
       )}
       suppressHydrationWarning
     >
+      <GoogleTagManager gtmId={GTM_ID} />
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <Suspense fallback={null}>
-          <MetaPixel />
+          <GTMPageTracker />
         </Suspense>
         {children}
         <Toaster richColors position="top-right" closeButton />

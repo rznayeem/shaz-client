@@ -618,7 +618,7 @@ export function OrderDetailsView({ order: initialOrder }: OrderDetailsProps) {
               100% Pure Kashmiri Shawls &amp; Luxury Apparel
             </p>
             <p className="text-xs text-gray-500">
-              Website: shazbd.com | Support: +880 1838-373314
+              Website: shazbd.com | Support: +880 1752-375728
             </p>
           </div>
           <div className="text-right">

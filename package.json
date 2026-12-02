@@ -9,12 +9,12 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1141.0",
     "@base-ui/react": "^1.8.0",
     "@hookform/resolvers": "^5.9.1",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@next/mdx": "^16.3.8",
+    "@next/third-parties": "^16.4.6",
     "@tiptap/extension-character-count": "^3.31.3",
     "@tiptap/extension-color": "^3.31.3",
     "@tiptap/extension-highlight": "^3.31.3",
@@ -38,6 +38,7 @@
     "bangladesh-geo-data": "^4.0.9",
     "better-auth": "^1.7.6",
     "class-variance-authority": "^0.7.1",
+    "cloudinary": "^2.11.0",
     "cmdk": "^1.1.1",
     "cn": "^0.3.0",
     "date-fns": "^4.4.0",

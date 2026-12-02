@@ -56,6 +56,6 @@ export const deliveryNotes: string[] = [
   'Orders placed before 3:00 PM are dispatched on the same day.',
   'Nationwide doorstep delivery via Steadfast Courier & Pathao Logistics.',
   'Delivery charges are non-refundable.',
-  'For bulk orders, please contact our support team at 01838-373314 for custom delivery arrangements.',
+  'For bulk orders, please contact our support team at 01752-375728 for custom delivery arrangements.',
   'We currently deliver across all 64 districts of Bangladesh.',
 ];

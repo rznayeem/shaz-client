@@ -24,6 +24,7 @@ import {
   getCartSubtotal,
   getCartItemCount,
 } from '@/store/cartStore';
+import { trackRemoveFromCart } from '@/lib/gtm';
 
 export function CartDrawer() {
   const router = useRouter();
@@ -128,7 +129,16 @@ export function CartDrawer() {
                         {item.name}
                       </Link>
                       <button
-                        onClick={() => removeItem(item.productId, item.color, item.size)}
+                        onClick={() => {
+                          trackRemoveFromCart({
+                            id: item.slug || item.productId,
+                            name: item.name,
+                            variant: [item.color, item.size].filter(Boolean).join(' / ') || undefined,
+                            price: item.price,
+                            quantity: item.quantity,
+                          });
+                          removeItem(item.productId, item.color, item.size);
+                        }}
                         className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors"
                         title="Remove item"
                       >

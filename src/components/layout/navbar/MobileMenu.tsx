@@ -135,7 +135,7 @@ export function MobileMenu({ navLinks, categories }: MobileMenuProps) {
 
               {/* 2. Hotline Support Pill */}
               <a
-                href="tel:+8801838373314"
+                href="tel:+8801752375728"
                 className="flex items-center justify-between py-2.5 px-3.5 bg-[#F5F1E8] border border-[#54231F]/20 rounded-2xl text-[#261210] transition-all hover:bg-[#EFE8DA] active:scale-98"
               >
                 <div className="flex items-center gap-2.5">
@@ -147,7 +147,7 @@ export function MobileMenu({ navLinks, categories }: MobileMenuProps) {
                       Customer Hotline
                     </span>
                     <span className="text-[13px] font-bold tracking-tight">
-                      01838-373314
+                      01752-375728
                     </span>
                   </div>
                 </div>

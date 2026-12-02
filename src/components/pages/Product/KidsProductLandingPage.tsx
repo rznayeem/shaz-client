@@ -39,8 +39,13 @@ import { normalizeSizeChart } from '@/lib/sizeChart';
 import {
   getDetectedOrderSource,
   resolveOrderProductRef,
-  trackMetaEvent,
-} from '@/lib/metaPixel';
+  trackViewItem,
+  trackAddToCart,
+  trackBeginCheckout,
+  trackAddShippingInfo,
+  trackContactClick,
+} from '@/lib/gtm';
+import { STORE_CONTACT, buildStoreWhatsAppHref } from '@/constant/CONTACT';
 import type { ProductDetail } from '@/types/productDetail';
 import type { Product } from '@/types/product';
 
@@ -380,9 +385,9 @@ export default function KidsProductLandingPage({
   const [selectedSize, setSelectedSize] = useState<string>(
     sizes[1] || sizes[0] || '3-4 Yrs (22)',
   );
-  const [activeImage, setActiveImage] = useState<string>(
-    colors[0]?.image || allImages[0] || product.image,
-  );
+  const selectedColor = colors[selectedColorIndex] || colors[0];
+  const activeImage =
+    selectedColor?.image || allImages[selectedColorIndex] || product.image;
   const [quantity, setQuantity] = useState(1);
 
   // Direct Order Form state
@@ -398,16 +403,15 @@ export default function KidsProductLandingPage({
   const [showStickyMobileBar, setShowStickyMobileBar] = useState(false);
   const initiateCheckoutTrackedRef = useRef(false);
 
-  // Track Meta Pixel ViewContent on landing page view
+  // Track GTM view_item (maps to Meta ViewContent + GA4 view_item)
   useEffect(() => {
-    trackMetaEvent('ViewContent', {
-      content_ids: [product.slug || product._id],
-      content_name: product.title,
-      content_type: 'product',
-      value: product.price,
-      currency: 'BDT',
+    trackViewItem({
+      id: product.slug || product.sku || product._id || product.title,
+      name: product.title,
+      category: product.category || 'kids',
+      price: product.price,
     });
-  }, [product._id, product.price, product.slug, product.title]);
+  }, [product._id, product.category, product.price, product.sku, product.slug, product.title]);
 
   useEffect(() => {
     const orderEl = document.getElementById('kids-direct-order-section');
@@ -425,7 +429,6 @@ export default function KidsProductLandingPage({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const selectedColor = colors[selectedColorIndex] || colors[0];
   const hasVariants = Boolean(product.variants && product.variants.length > 0);
 
   const getSizeStock = (sizeName: string, colorName: string = selectedColor.name) => {
@@ -458,11 +461,6 @@ export default function KidsProductLandingPage({
   const handleSelectColor = (index: number) => {
     setSelectedColorIndex(index);
     const chosen = colors[index];
-    if (chosen?.image) {
-      setActiveImage(chosen.image);
-    } else if (allImages[index]) {
-      setActiveImage(allImages[index]);
-    }
 
     // Auto-select first available size if current size is sold out for this color
     let targetSize = selectedSize;
@@ -486,13 +484,20 @@ export default function KidsProductLandingPage({
   const fireInitiateCheckoutOnce = () => {
     if (initiateCheckoutTrackedRef.current) return;
     initiateCheckoutTrackedRef.current = true;
-    trackMetaEvent('InitiateCheckout', {
-      content_ids: [product.slug || product._id],
-      content_name: product.title,
-      content_type: 'product',
-      num_items: quantity,
+    trackBeginCheckout({
+      checkoutType: 'kids_landing_direct',
       value: subtotal,
-      currency: 'BDT',
+      items: [
+        {
+          item_id: product.slug || product.sku || product._id || product.title,
+          item_name: product.title,
+          item_brand: 'SHAZ',
+          item_category: product.category || 'kids',
+          item_variant: `${selectedColor.name} / ${selectedSize}`,
+          price: product.price,
+          quantity: effectiveQuantity,
+        },
+      ],
     });
   };
 
@@ -557,9 +562,9 @@ export default function KidsProductLandingPage({
   const scrollToOrderForm = () => scrollToSection('kids-direct-order-section');
 
   const whatsappOrderHref = useMemo(() => {
-    const text = `আসসালামু আলাইকুম, আমি "${product.title}" (${selectedColor.labelBn || selectedColor.name}, সাইজ: ${selectedSize}, ${quantity} পিস) অর্ডার করতে চাই।`;
-    return `https://wa.me/8801838373314?text=${encodeURIComponent(text)}`;
-  }, [product.title, selectedColor.labelBn, selectedColor.name, selectedSize, quantity]);
+    const text = `আসসালামু আলাইকুম, আমি "${product.title}" (${selectedColor.labelBn || selectedColor.name}, সাইজ: ${selectedSize}, ${effectiveQuantity} পিস) অর্ডার করতে চাই।`;
+    return buildStoreWhatsAppHref(text);
+  }, [product.title, selectedColor.labelBn, selectedColor.name, selectedSize, effectiveQuantity]);
 
   const handleAddToCart = () => {
     if (isOutOfStock) {
@@ -574,16 +579,17 @@ export default function KidsProductLandingPage({
       image: activeImage || product.image,
       color: selectedColor.name,
       size: selectedSize,
-      quantity,
+      quantity: effectiveQuantity,
       maxStock: Math.max(currentVariantStock, 1),
       deliveryRates: product.deliveryRates,
     });
-    trackMetaEvent('AddToCart', {
-      content_ids: [product.slug || product._id],
-      content_name: product.title,
-      content_type: 'product',
-      value: product.price * quantity,
-      currency: 'BDT',
+    trackAddToCart({
+      id: product.slug || product.sku || product._id || product.title,
+      name: product.title,
+      category: product.category || 'kids',
+      variant: `${selectedColor.name} / ${selectedSize}`,
+      price: product.price,
+      quantity: effectiveQuantity,
     });
     toast.success(
       `${selectedColor.labelBn || selectedColor.name} (${selectedSize}) ব্যাগে যোগ করা হয়েছে!`,
@@ -616,6 +622,27 @@ export default function KidsProductLandingPage({
     }
 
     fireInitiateCheckoutOnce();
+    trackAddShippingInfo({
+      shippingTier:
+        deliveryZone === 'inside'
+          ? 'Inside Dhaka'
+          : deliveryZone === 'sub'
+            ? 'Sub-Dhaka'
+            : 'Outside Dhaka',
+      shippingCost: deliveryCharge,
+      value: totalPayable,
+      items: [
+        {
+          item_id: product.slug || product.sku || product._id || product.title,
+          item_name: product.title,
+          item_brand: 'SHAZ',
+          item_category: product.category || 'kids',
+          item_variant: `${selectedColor.name} / ${selectedSize}`,
+          price: product.price,
+          quantity: effectiveQuantity,
+        },
+      ],
+    });
     setIsSubmittingOrder(true);
     try {
       // Pre-flight live stock validation to prevent overselling during Meta Ad bursts
@@ -713,6 +740,18 @@ export default function KidsProductLandingPage({
 
   return (
     <div className="font-bangla min-h-screen bg-[#FFFDF7] text-[#0D1B3E] overflow-x-hidden pb-20 lg:pb-0">
+      {/* Global SVG ClipPaths for Organic Wavy-Sided Photo Frames */}
+      <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
+        <defs>
+          <clipPath id="organic-photo-clip-1" clipPathUnits="objectBoundingBox">
+            <path d="M 0.06,0.025 C 0.32,0.006 0.68,0.032 0.93,0.015 C 0.98,0.012 0.994,0.048 0.986,0.13 C 0.97,0.42 0.994,0.68 0.982,0.90 C 0.974,0.97 0.925,0.992 0.85,0.988 C 0.56,0.97 0.30,0.994 0.075,0.982 C 0.022,0.978 0.008,0.925 0.016,0.83 C 0.03,0.55 0.008,0.28 0.02,0.10 C 0.025,0.045 0.04,0.03 0.06,0.025 Z" />
+          </clipPath>
+          <clipPath id="organic-photo-clip-2" clipPathUnits="objectBoundingBox">
+            <path d="M 0.06,0.02 C 0.35,0.038 0.65,0.008 0.92,0.022 C 0.975,0.026 0.992,0.065 0.986,0.15 C 0.972,0.45 0.994,0.72 0.982,0.91 C 0.974,0.975 0.915,0.99 0.84,0.986 C 0.54,0.97 0.28,0.994 0.07,0.978 C 0.02,0.972 0.008,0.915 0.016,0.825 C 0.03,0.52 0.008,0.25 0.02,0.09 C 0.025,0.04 0.04,0.018 0.06,0.02 Z" />
+          </clipPath>
+        </defs>
+      </svg>
+
       {/* ═══════════════════════════════════════════════════════════════════
           SECTION 1: SCREEN-SIZED CONVERSION-FOCUSED HERO
          ═══════════════════════════════════════════════════════════════════ */}
@@ -876,19 +915,22 @@ export default function KidsProductLandingPage({
                 />
               </svg>
 
-              {/* Full-Garment Uncropped High-Resolution Product Showcase */}
-              <div className="relative z-10 w-full max-w-[390px] sm:max-w-[420px]">
-                <div className="relative p-2.5 sm:p-3 bg-white rounded-[32px] shadow-[0_22px_55px_rgba(13,27,62,0.10)] border border-[#F3E8ED]">
-                  <div className="relative aspect-[3/3.85] w-full rounded-[24px] bg-[#FAF6F1] overflow-hidden">
+              {/* Organic White-Framed Product Showcase */}
+              <div className="relative z-10 w-full max-w-[360px] sm:max-w-[390px]">
+                <div className="relative p-2.5 sm:p-3 bg-white/95 rounded-[34px] shadow-[0_22px_55px_rgba(13,27,62,0.10)] border border-[#F5EBF0]">
+                  <div
+                    style={{ clipPath: 'url(#organic-photo-clip-1)' }}
+                    className="relative aspect-[3/4] w-full bg-[#FFF9FA] overflow-hidden"
+                  >
                     <Image
                       key={activeImage}
                       src={activeImage}
                       alt={product.title}
                       fill
                       preload
-                      quality={95}
+                      quality={100}
                       sizes="(max-width: 768px) 100vw, 860px"
-                      className="object-contain object-center transition-all duration-500"
+                      className="object-cover object-center transition-all duration-500"
                     />
                   </div>
 
@@ -1071,16 +1113,19 @@ export default function KidsProductLandingPage({
                 />
               </svg>
 
-              {/* Clean White Studio Frame showing 100% of the outfit uncropped */}
-              <div className="relative p-3 sm:p-4 bg-white rounded-[32px] shadow-[0_18px_45px_rgba(13,27,62,0.08)] border border-white max-w-[460px] mx-auto">
-                <div className="relative aspect-[3/3.8] w-full rounded-[22px] bg-[#FAF6F1] overflow-hidden">
+              {/* Clean White Organic Frame with balanced padding so outfit is never cut awkwardly */}
+              <div className="relative p-4 sm:p-5 bg-white rounded-[32px] shadow-[0_18px_45px_rgba(13,27,62,0.08)] border border-white max-w-[440px] mx-auto">
+                <div
+                  style={{ clipPath: 'url(#organic-photo-clip-2)' }}
+                  className="relative aspect-[3/4] w-full bg-[#FFF8FA] overflow-hidden"
+                >
                   <Image
                     src={activeImage}
                     alt={product.title}
                     fill
                     quality={95}
                     sizes="(max-width: 1024px) 100vw, 860px"
-                    className="object-contain object-center"
+                    className="object-cover object-center"
                   />
                 </div>
               </div>
@@ -1400,10 +1445,20 @@ export default function KidsProductLandingPage({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-7 lg:gap-8">
+          <div
+            className={`grid gap-7 lg:gap-8 ${
+              colors.length === 1
+                ? 'grid-cols-1 max-w-md mx-auto'
+                : colors.length === 2
+                  ? 'grid-cols-1 sm:grid-cols-2 max-w-4xl mx-auto'
+                  : 'grid-cols-1 sm:grid-cols-3'
+            }`}
+          >
             {colors.map((color, idx) => {
               const imgUrl = color.image || allImages[idx] || product.image;
               const isSelected = idx === selectedColorIndex;
+              const clipId =
+                idx % 2 === 0 ? 'url(#organic-photo-clip-1)' : 'url(#organic-photo-clip-2)';
               return (
                 <button
                   key={color.name}
@@ -1414,23 +1469,26 @@ export default function KidsProductLandingPage({
                   }}
                   className="group text-left cursor-pointer hover:-translate-y-1.5 transition-transform duration-300"
                 >
-                  {/* Clean White Studio Frame showing complete uncropped outfit */}
+                  {/* Clean White Organic Frame */}
                   <div
-                    className={`p-2.5 bg-white rounded-[28px] shadow-[0_14px_34px_rgba(13,27,62,0.07)] transition-all ${
+                    className={`p-2.5 bg-white rounded-[30px] shadow-[0_14px_34px_rgba(13,27,62,0.07)] transition-all ${
                       isSelected ? 'ring-2 ring-[#FF6448]' : 'border border-white'
                     }`}
                   >
-                    <div className="relative aspect-[3/3.8] w-full rounded-[20px] bg-[#FAF6F1] overflow-hidden">
+                    <div
+                      style={{ clipPath: clipId }}
+                      className="relative aspect-[3/4] w-full bg-[#FAFBF7] overflow-hidden"
+                    >
                       <Image
                         src={imgUrl}
                         alt={`${product.title} - ${color.name}`}
                         fill
                         quality={95}
                         sizes="(max-width: 768px) 100vw, 640px"
-                        className="object-contain object-center group-hover:scale-[1.03] transition-transform duration-500"
+                        className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
                       />
                       {isSelected && (
-                        <span className="absolute top-3.5 right-3.5 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FF6448] text-white text-xs font-bold shadow-xs">
+                        <span className="absolute top-4 right-4 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FF6448] text-white text-xs font-bold shadow-xs">
                           <Check className="w-3.5 h-3.5" /> নির্বাচিত
                         </span>
                       )}
@@ -1835,15 +1893,14 @@ export default function KidsProductLandingPage({
                 <div className="lg:col-span-6 flex flex-col gap-4">
                   {/* Compact Horizontal Selected Product Summary Card */}
                   <div className="rounded-2xl bg-[#FFFDF9] p-3.5 sm:p-4 border border-[#EFE6D8] flex items-center gap-4">
-                    <div className="relative w-24 h-28 sm:w-26 sm:h-30 rounded-xl overflow-hidden bg-[#FAF6F1] border border-slate-100 shrink-0 shadow-2xs">
+                    <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-white border border-slate-100 shrink-0 shadow-2xs">
                       <Image
                         key={activeImage}
                         src={activeImage}
                         alt={product.title}
                         fill
-                        quality={95}
-                        sizes="240px"
-                        className="object-contain object-center transition-all duration-300"
+                        sizes="112px"
+                        className="object-cover object-center transition-all duration-300"
                       />
                     </div>
 
@@ -1909,7 +1966,15 @@ export default function KidsProductLandingPage({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div
+                      className={`grid gap-2.5 ${
+                        colors.length === 1
+                          ? 'grid-cols-1 max-w-[180px]'
+                          : colors.length === 2
+                            ? 'grid-cols-2'
+                            : 'grid-cols-3'
+                      }`}
+                    >
                       {colors.map((c, idx) => {
                         const isSelected = idx === selectedColorIndex;
                         const thumb = c.image || allImages[idx] || product.image;
@@ -1929,14 +1994,13 @@ export default function KidsProductLandingPage({
                                 <Check className="w-3 h-3" strokeWidth={3} />
                               </span>
                             )}
-                            <div className="relative w-full h-20 sm:h-22 rounded-lg overflow-hidden bg-[#FAF6F1]">
+                            <div className="relative w-full h-18 sm:h-20 rounded-lg overflow-hidden bg-slate-50">
                               <Image
                                 src={thumb}
                                 alt={c.name}
                                 fill
-                                quality={95}
-                                sizes="240px"
-                                className="object-contain object-center"
+                                sizes="140px"
+                                className="object-cover object-center"
                               />
                             </div>
                             <div className="flex items-center justify-center gap-1.5 pt-0.5">
@@ -2261,7 +2325,16 @@ export default function KidsProductLandingPage({
                     </button>
 
                     <a
-                      href="tel:+8801838373314"
+                      href={STORE_CONTACT.telHref}
+                      onClick={() =>
+                        trackContactClick({
+                          method: 'phone',
+                          location: 'kids_landing_order_form',
+                          productName: product.title,
+                          productId: product.slug,
+                          value: totalPayable,
+                        })
+                      }
                       className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-sky-200 bg-sky-50/70 hover:bg-sky-100/80 text-sky-950 font-bold text-xs sm:text-[13px] transition-colors"
                     >
                       <PhoneCall className="w-3.5 h-3.5 text-sky-600 shrink-0" />
@@ -2272,6 +2345,15 @@ export default function KidsProductLandingPage({
                       href={whatsappOrderHref}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() =>
+                        trackContactClick({
+                          method: 'whatsapp',
+                          location: 'kids_landing_order_form',
+                          productName: product.title,
+                          productId: product.slug,
+                          value: totalPayable,
+                        })
+                      }
                       className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-950 font-bold text-xs sm:text-[13px] transition-colors"
                     >
                       <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -2291,7 +2373,7 @@ export default function KidsProductLandingPage({
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <Phone className="w-3.5 h-3.5 text-[#FF6448] shrink-0" />
-                      01838-373314
+                      {STORE_CONTACT.phoneLocal}
                     </span>
                   </div>
                 </div>

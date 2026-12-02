@@ -22,7 +22,7 @@ const socialLinks = [
   },
   {
     icon: <FaRegCommentDots size={22} />,
-    href: 'https://wa.me/8801838373314',
+    href: 'https://wa.me/8801752375728',
     label: 'WhatsApp Message',
   },
   {
@@ -91,10 +91,10 @@ export function Footer() {
                 shazbd@gmail.com
               </a>
               <a
-                href="tel:+8801838373314"
+                href="tel:+8801752375728"
                 className="text-[#E6E6E6] leading-[160%] hover:text-white transition-colors font-medium text-[14px] sm:text-[16px]"
               >
-                +880 1838-373314
+                +880 1752-375728
               </a>
             </div>
 

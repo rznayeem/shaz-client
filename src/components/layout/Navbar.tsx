@@ -80,12 +80,12 @@ export async function Navbar() {
 
           {/* Call Free Support */}
           <a
-            href="tel:+8801838373314"
+            href="tel:+8801752375728"
             className="hidden lg:flex items-center gap-2 text-gray-600 hover:text-black transition-colors shrink-0"
           >
             <Phone size={14} />
             <span className="text-[13px] font-medium">
-              Call Free Support: 01838-373314
+              Call Free Support: 01752-375728
             </span>
           </a>
         </Container>

@@ -24,7 +24,8 @@ import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
-import { trackMetaPurchaseOnce } from '@/lib/metaPixel';
+import { trackPurchaseOnce, trackContactClick } from '@/lib/gtm';
+import { STORE_CONTACT } from '@/constant/CONTACT';
 
 interface OrderSuccessContentProps {
   orderId?: string;
@@ -68,15 +69,37 @@ export function OrderSuccessContent({
     return '2-4 Days';
   })();
 
-  // Fire deduplicated Meta Pixel Purchase conversion event once per order
+  // Fire deduplicated GTM purchase event once per order (maps to Meta Pixel Purchase + GA4 purchase)
   useEffect(() => {
     if (!displayOrderId) return;
-    trackMetaPurchaseOnce({
+    trackPurchaseOnce({
       orderId: displayOrderId,
       total: Number(financials?.total) || 0,
+      subtotal: Number(financials?.subtotal) || 0,
+      shipping: Number(financials?.deliveryCharge) || 0,
+      discount: Number(financials?.discount) || 0,
+      coupon: order?.coupon?.code,
+      paymentMethod,
       items,
+      customer: {
+        name: customerName,
+        phone: customerPhone,
+        district: customerDistrict,
+      },
     });
-  }, [displayOrderId, financials?.total, items]);
+  }, [
+    customerDistrict,
+    customerName,
+    customerPhone,
+    displayOrderId,
+    financials?.deliveryCharge,
+    financials?.discount,
+    financials?.subtotal,
+    financials?.total,
+    items,
+    order?.coupon?.code,
+    paymentMethod,
+  ]);
 
   const handleCopy = () => {
     if (!displayOrderId) return;
@@ -337,17 +360,29 @@ export function OrderSuccessContent({
         <div className="inline-flex items-center justify-center gap-4 bg-muted/50 px-6 py-2.5 rounded-full border border-border/50 shadow-sm text-sm font-medium">
           <span className="text-muted-foreground">Need support?</span>
           <a
-            href="tel:+8801838373314"
+            href={STORE_CONTACT.telHref}
+            onClick={() =>
+              trackContactClick({
+                method: 'phone',
+                location: 'order_success_helpline',
+              })
+            }
             className="flex items-center gap-1.5 text-foreground hover:text-primary transition-colors"
           >
             <Phone className="h-3.5 w-3.5" />
-            01838-373314
+            {STORE_CONTACT.phoneLocal}
           </a>
           <div className="w-1 h-1 rounded-full bg-border" />
           <a
-            href="https://wa.me/8801838373314"
+            href={STORE_CONTACT.whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() =>
+              trackContactClick({
+                method: 'whatsapp',
+                location: 'order_success_helpline',
+              })
+            }
             className="flex items-center gap-1.5 text-emerald-600 hover:text-emerald-700 transition-colors"
           >
             <MessageSquare className="h-3.5 w-3.5" />

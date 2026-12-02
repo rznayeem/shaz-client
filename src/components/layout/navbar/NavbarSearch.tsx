@@ -33,6 +33,7 @@ import {
   buildSearchUrl,
   type NavbarCategoryOption,
 } from '@/lib/searchCategories';
+import { trackSearch } from '@/lib/gtm';
 
 const POPULAR_SEARCHES = [
   'Kashmiri Shawl',
@@ -223,6 +224,9 @@ export function NavbarSearch({
     }
 
     const targetUrl = buildSearchUrl(categoryOption, trimmed);
+    if (trimmed) {
+      trackSearch(trimmed, categoryOption?.label);
+    }
 
     setIsResultsOpen(false);
     setDropdownOpen(false);
